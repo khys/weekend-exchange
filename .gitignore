@@ -1,0 +1,13 @@
+# 署名鍵 (絶対にコミットしない)
+debug.keystore
+*.keystore
+
+# ビルド成果物
+*.apk
+*.idsig
+build-manual/
+tests/build/
+.gradle/
+build/
+app/build/
+local.properties

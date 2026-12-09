@@ -1,0 +1,12 @@
+plugins { id "com.android.application" }
+android {
+    namespace "jp.muse.weekendexchange"
+    compileSdk 34
+    defaultConfig {
+        applicationId "jp.muse.weekendexchange"
+        minSdk 24
+        targetSdk 34
+        versionCode 2
+        versionName "1.1"
+    }
+}
