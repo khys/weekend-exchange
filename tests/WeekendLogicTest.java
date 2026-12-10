@@ -45,6 +45,7 @@ public class WeekendLogicTest {
         testSeedDedupe();
         testSeedVersionTie();
         testOrderingMerge();
+        testSyncStatus();
         System.out.println("ALL TESTS PASSED: " + passed);
     }
 
@@ -519,5 +520,61 @@ public class WeekendLogicTest {
         Data m3 = WeekendLogic.merge(e, f);
         eq(WeekendLogic.sortedGroups(m3).get(0).name, "キッチンスポンジ",
            "group reorder propagates");
+    }
+
+    // ---------- 共通同期UI: ステータス行と状態遷移 ----------
+    private static void testSyncStatus() {
+        // 1行目
+        eq(WeekendLogic.syncFileStatusLine(null), "同期ファイル：未設定", "sync file line unset");
+        eq(WeekendLogic.syncFileStatusLine(""), "同期ファイル：未設定", "sync file line empty");
+        eq(WeekendLogic.syncFileStatusLine("weekend-exchange-sync.json"),
+           "同期ファイル：weekend-exchange-sync.json", "sync file line name");
+
+        // 2026-12-10 22:38 JST (= 13:38 UTC) の millis
+        long jst2238 = ((day(2026, 12, 10) * 24 + 13) * 60 + 38) * 60000L;
+        eq(WeekendLogic.formatSyncTimestamp(jst2238, 540),
+           "2026-12-10 22:38", "timestamp JST");
+        eq(WeekendLogic.formatSyncTimestamp(jst2238, 0),
+           "2026-12-10 13:38", "timestamp UTC");
+        // 日付をまたぐオフセット
+        long jst0030 = ((day(2026, 12, 10) * 24 + 15) * 60 + 30) * 60000L;
+        eq(WeekendLogic.formatSyncTimestamp(jst0030, 540),
+           "2026-12-11 00:30", "timestamp crosses midnight");
+
+        // 2行目: 未同期 -> 成功 -> 失敗 -> 成功で失敗表示が消える
+        WeekendLogic.SyncStatus st = new WeekendLogic.SyncStatus();
+        eq(WeekendLogic.lastSyncStatusLine(st, 540),
+           "最終同期：まだ同期していません", "last sync never");
+        st.onSuccess(jst2238);
+        eq(WeekendLogic.lastSyncStatusLine(st, 540),
+           "最終同期：2026-12-10 22:38", "last sync success");
+        st.onFailure(jst2238 + 3600000L, "同期ファイルを読み込めませんでした");
+        eq(WeekendLogic.lastSyncStatusLine(st, 540),
+           "最終同期：失敗（2026-12-10 23:38）同期ファイルを読み込めませんでした",
+           "last sync failure shows reason and time");
+        check(st.lastSyncAt == jst2238, "failure keeps last success time");
+        st.onSuccess(jst2238 + 7200000L);
+        eq(WeekendLogic.lastSyncStatusLine(st, 540),
+           "最終同期：2026-12-11 00:38", "success after failure clears error");
+        check(st.lastError == null && st.lastErrorAt == 0, "error cleared on success");
+
+        // 一度も成功せずに失敗した場合も理由と時刻を出す
+        WeekendLogic.SyncStatus st2 = new WeekendLogic.SyncStatus();
+        st2.onFailure(jst2238, "同期ファイルへ書き込めませんでした");
+        eq(WeekendLogic.lastSyncStatusLine(st2, 540),
+           "最終同期：失敗（2026-12-10 22:38）同期ファイルへ書き込めませんでした",
+           "failure before any success");
+
+        // 永続化した値からの復元 (再起動後表示) と空の理由の補完
+        WeekendLogic.SyncStatus restored =
+            new WeekendLogic.SyncStatus(0, jst2238, "同期ファイルの内容を読み取れませんでした");
+        eq(WeekendLogic.lastSyncStatusLine(restored, 540),
+           "最終同期：失敗（2026-12-10 22:38）同期ファイルの内容を読み取れませんでした",
+           "restored failure status");
+        WeekendLogic.SyncStatus st3 = new WeekendLogic.SyncStatus();
+        st3.onFailure(jst2238, null);
+        eq(WeekendLogic.lastSyncStatusLine(st3, 540),
+           "最終同期：失敗（2026-12-10 22:38）同期に失敗しました",
+           "null reason gets default text");
     }
 }

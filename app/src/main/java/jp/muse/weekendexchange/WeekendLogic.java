@@ -107,6 +107,83 @@ public final class WeekendLogic {
         return formatMonthDay(epochDay) + "（" + weekdayName(epochDay) + "）";
     }
 
+    // ---------- sync status (共通同期UI仕様) ----------
+    /**
+     * 最終同期の状態。成功/失敗のたびに更新し、端末側で永続化する。
+     * 失敗が最後の試行なら失敗理由と時刻を表示し、成功で失敗表示は消える。
+     */
+    public static class SyncStatus {
+        public long lastSyncAt = 0;    // 最後に成功した時刻 (millis), 0=未成功
+        public long lastErrorAt = 0;   // 最後に失敗した時刻 (millis), 0=失敗なし
+        public String lastError = null;
+
+        public SyncStatus() {}
+
+        public SyncStatus(long lastSyncAt, long lastErrorAt, String lastError) {
+            this.lastSyncAt = lastSyncAt;
+            this.lastErrorAt = lastErrorAt;
+            this.lastError = lastError;
+        }
+
+        public void onSuccess(long nowMillis) {
+            lastSyncAt = nowMillis;
+            lastErrorAt = 0;
+            lastError = null;
+        }
+
+        public void onFailure(long nowMillis, String reason) {
+            lastErrorAt = nowMillis;
+            lastError = (reason == null || reason.trim().isEmpty())
+                ? "同期に失敗しました" : reason;
+        }
+
+        public boolean lastAttemptFailed() {
+            return lastErrorAt > 0 && lastErrorAt >= lastSyncAt
+                && lastError != null && !lastError.trim().isEmpty();
+        }
+    }
+
+    /** 同期カード1行目: 「同期ファイル：<ファイル名>」/「同期ファイル：未設定」 */
+    public static String syncFileStatusLine(String fileName) {
+        if (fileName == null || fileName.trim().isEmpty()) return "同期ファイル：未設定";
+        return "同期ファイル：" + fileName;
+    }
+
+    /** millis を指定タイムゾーンオフセットで YYYY-MM-DD HH:MM に整形する。 */
+    public static String formatSyncTimestamp(long millis, int tzOffsetMinutes) {
+        long shifted = millis + tzOffsetMinutes * 60000L;
+        long epochDay = Math.floorDiv(shifted, 86400000L);
+        long minuteOfDay = Math.floorMod(shifted, 86400000L) / 60000L;
+        int[] ymd = civilFromDays(epochDay);
+        return pad(ymd[0], 4) + "-" + pad(ymd[1], 2) + "-" + pad(ymd[2], 2)
+            + " " + pad((int) (minuteOfDay / 60), 2)
+            + ":" + pad((int) (minuteOfDay % 60), 2);
+    }
+
+    private static String pad(int v, int width) {
+        String s = Integer.toString(v);
+        while (s.length() < width) s = "0" + s;
+        return s;
+    }
+
+    /**
+     * 同期カード2行目:
+     * 成功時「最終同期：YYYY-MM-DD HH:MM」、
+     * 未同期「最終同期：まだ同期していません」、
+     * 失敗時「最終同期：失敗（YYYY-MM-DD HH:MM）<理由>」。
+     */
+    public static String lastSyncStatusLine(SyncStatus status, int tzOffsetMinutes) {
+        if (status != null && status.lastAttemptFailed()) {
+            return "最終同期：失敗（"
+                + formatSyncTimestamp(status.lastErrorAt, tzOffsetMinutes)
+                + "）" + status.lastError;
+        }
+        if (status == null || status.lastSyncAt <= 0) {
+            return "最終同期：まだ同期していません";
+        }
+        return "最終同期：" + formatSyncTimestamp(status.lastSyncAt, tzOffsetMinutes);
+    }
+
     // ---------- anchor weekend rule ----------
     /** その日以前で最も近い金曜 (当日が金曜なら当日)。 */
     public static long mostRecentFriday(long epochDay) {

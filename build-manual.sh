@@ -13,7 +13,7 @@ echo "[1/6] aapt2 compile"
 aapt2 compile --dir app/src/main/res -o "$OUT/res.zip"
 echo "[2/6] aapt2 link"
 aapt2 link -o "$OUT/unsigned.apk" -I "$AJAR" --manifest app/src/main/AndroidManifest.xml \
-  --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 3 --version-name 1.2 "$OUT/res.zip"
+  --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 5 --version-name 1.4 "$OUT/res.zip"
 echo "[3/6] javac"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
 javac -encoding UTF-8 -source 8 -target 8 -cp "$AJAR" -d "$OUT/classes" @"$OUT/sources.txt" 2>/dev/null || \
