@@ -44,7 +44,7 @@ import java.util.UUID;
  * 2台の端末のあいだで同期する。
  */
 public class MainActivity extends Activity {
-    private static final String VERSION = "1.4";
+    private static final String VERSION = "1.5";
     private static final int REQ_SYNC_OPEN = 1001;
     private static final int REQ_SYNC_CREATE = 1002;
     private static final int PAST_WEEKS = 4;
@@ -672,14 +672,47 @@ public class MainActivity extends Activity {
         line1.addView(cycle);
         card.addView(line1);
 
-        TextView anchorInfo = new TextView(this);
-        anchorInfo.setText("基準週：" + WeekendLogic.formatMonthDayWeekday(g.anchorFridayEpochDay)
-            + "〜" + WeekendLogic.formatMonthDayWeekday(g.anchorFridayEpochDay + 2)
-            + "（この週のパターンを基準にローテーションします）");
-        anchorInfo.setTextSize(12);
-        anchorInfo.setTextColor(TEXT_MUTED);
-        anchorInfo.setPadding(0, dp(4), 0, 0);
-        card.addView(anchorInfo);
+        // 「今週末はこれ」指定: 直近の週末に当たるパターンを表示し、変更できる。
+        // 変更するとローテーション全体がずれる (前後の週末も再計算される)。
+        final long thisFriday = WeekendLogic.anchorFriday(Store.todayEpochDay());
+        WeekendLogic.Pattern thisWeek = WeekendLogic.patternForFriday(data, g, thisFriday);
+        TextView thisWeekLabel = new TextView(this);
+        thisWeekLabel.setText("今週末（" + WeekendLogic.formatMonthDayWeekday(thisFriday)
+            + "〜" + WeekendLogic.formatMonthDayWeekday(thisFriday + 2) + "）のパターン");
+        thisWeekLabel.setTextSize(13);
+        thisWeekLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        thisWeekLabel.setTextColor(TEXT_DARK);
+        thisWeekLabel.setPadding(0, dp(10), 0, 0);
+        card.addView(thisWeekLabel);
+
+        LinearLayout thisWeekRow = new LinearLayout(this);
+        thisWeekRow.setOrientation(LinearLayout.HORIZONTAL);
+        thisWeekRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams twlp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        twlp.setMargins(0, dp(4), 0, 0);
+        thisWeekRow.setLayoutParams(twlp);
+        TextView thisWeekText = new TextView(this);
+        thisWeekText.setText(thisWeek == null ? "（パターンがありません）" : thisWeek.text);
+        thisWeekText.setTextSize(15);
+        thisWeekText.setTextColor(TEXT_DARK);
+        thisWeekText.setLineSpacing(0, 1.15f);
+        thisWeekRow.addView(thisWeekText, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView changeThisWeek = smallBtn("変更");
+        changeThisWeek.setOnClickListener(v -> promptThisWeekPattern(g, thisFriday));
+        LinearLayout.LayoutParams cwlp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cwlp.setMargins(dp(10), 0, 0, 0);
+        thisWeekRow.addView(changeThisWeek, cwlp);
+        card.addView(thisWeekRow);
+
+        TextView thisWeekNote = new TextView(this);
+        thisWeekNote.setText("変更すると、前後の週末のパターンも合わせてずれます。");
+        thisWeekNote.setTextSize(12);
+        thisWeekNote.setTextColor(TEXT_MUTED);
+        thisWeekNote.setPadding(0, dp(4), 0, 0);
+        card.addView(thisWeekNote);
 
         LinearLayout btnRow = buttonRow();
         TextView up = smallBtn("上へ");
@@ -726,8 +759,10 @@ public class MainActivity extends Activity {
         card.addView(toggle);
 
         ArrayList<WeekendLogic.Pattern> patterns = WeekendLogic.sortedPatterns(g);
+        String thisWeekPatternId = thisWeek == null ? null : thisWeek.id;
         for (int i = 0; i < patterns.size(); i++) {
-            card.addView(patternEditRow(g, patterns.get(i), i + 1));
+            card.addView(patternEditRow(g, patterns.get(i), i + 1,
+                thisFriday, thisWeekPatternId));
         }
 
         TextView addPattern = btn("パターンを追加", false);
@@ -746,7 +781,9 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout patternEditRow(final WeekendLogic.Group g,
-                                        final WeekendLogic.Pattern p, int number) {
+                                        final WeekendLogic.Pattern p, int number,
+                                        final long thisFriday,
+                                        final String thisWeekPatternId) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -781,9 +818,9 @@ public class MainActivity extends Activity {
         text.setLineSpacing(0, 1.15f);
         line1.addView(text, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (p.id.equals(g.anchorPatternId)) {
+        if (p.id.equals(thisWeekPatternId)) {
             TextView anchorChip = new TextView(this);
-            anchorChip.setText("基準週");
+            anchorChip.setText("今週末");
             anchorChip.setTextSize(12);
             anchorChip.setTypeface(Typeface.DEFAULT_BOLD);
             anchorChip.setTextColor(PRIMARY_DARK);
@@ -821,11 +858,21 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "パターンは最低1つ必要です", Toast.LENGTH_SHORT).show();
                 return;
             }
-            String msg = p.id.equals(g.anchorPatternId)
-                ? "基準週のパターンを削除します。並び順で次のパターンが新しい基準週のパターンになります。よろしいですか？"
+            boolean isThisWeek = p.id.equals(thisWeekPatternId);
+            String msg = isThisWeek
+                ? "今週末のパターンを削除します。並び順で次のパターンが今週末のパターンになります。よろしいですか？"
                 : "このパターンを削除しますか？同期しているもう1台にも反映されます。";
             confirm("パターンを削除", msg, () -> {
-                if (WeekendLogic.deletePattern(data, g, p.id, System.currentTimeMillis())) {
+                long now = System.currentTimeMillis();
+                if (isThisWeek) {
+                    // 削除後も「並び順で次のパターン」が今週末に当たるよう、
+                    // 先に今週末の指定を後継パターンへ移してから削除する
+                    ArrayList<WeekendLogic.Pattern> ps = WeekendLogic.sortedPatterns(g);
+                    int idx = ps.indexOf(p);
+                    WeekendLogic.Pattern successor = ps.get((idx + 1) % ps.size());
+                    WeekendLogic.setPatternForWeek(g, thisFriday, successor.id, now);
+                }
+                if (WeekendLogic.deletePattern(data, g, p.id, now)) {
                     persist(); renderEdit(false);
                 }
             });
@@ -836,6 +883,36 @@ public class MainActivity extends Activity {
         btnRow.addView(del, gap());
         box.addView(btnRow);
         return box;
+    }
+
+    /** 「今週末はこれ」: パターン一覧から今週末に当てるものを選ぶ。 */
+    private void promptThisWeekPattern(final WeekendLogic.Group g, final long thisFriday) {
+        final ArrayList<WeekendLogic.Pattern> patterns = WeekendLogic.sortedPatterns(g);
+        WeekendLogic.Pattern current = WeekendLogic.patternForFriday(data, g, thisFriday);
+        CharSequence[] items = new CharSequence[patterns.size()];
+        for (int i = 0; i < patterns.size(); i++) {
+            WeekendLogic.Pattern p = patterns.get(i);
+            items[i] = (i + 1) + ". " + p.text.replace("\n", " / ")
+                + (current != null && p.id.equals(current.id) ? "（今週末）" : "");
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle("今週末（" + WeekendLogic.formatMonthDayWeekday(thisFriday)
+                + "〜" + WeekendLogic.formatMonthDayWeekday(thisFriday + 2)
+                + "）のパターン")
+            .setItems(items, (d, which) -> {
+                WeekendLogic.Pattern chosen = patterns.get(which);
+                if (WeekendLogic.setPatternForWeek(g, thisFriday, chosen.id,
+                        System.currentTimeMillis())) {
+                    persist();
+                    renderEdit(false);
+                    Toast.makeText(this, "今週末のパターンを変更しました",
+                        Toast.LENGTH_SHORT).show();
+                }
+            })
+            .setNegativeButton("キャンセル", null)
+            .create();
+        dialog.show();
+        trackDialog(dialog);
     }
 
     /**

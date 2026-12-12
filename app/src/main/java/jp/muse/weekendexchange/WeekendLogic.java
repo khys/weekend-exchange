@@ -307,6 +307,21 @@ public final class WeekendLogic {
         return ps.get(idx);
     }
 
+    /**
+     * 「この週末はこのパターン」という指定でローテーションをずらす。
+     * 内部的には基準の金曜とパターンIDをその週末に置き直すだけなので、
+     * 前後の週末も合わせてずれ、同期マージでも anchor の更新として伝播する。
+     * 指定パターンが存在しなければ false (何も変えない)。
+     */
+    public static boolean setPatternForWeek(Group g, long fridayEpochDay,
+                                            String patternId, long now) {
+        if (findPattern(g, patternId) == null) return false;
+        g.anchorFridayEpochDay = fridayEpochDay;
+        g.anchorPatternId = patternId;
+        g.anchorUpdatedAt = now;
+        return true;
+    }
+
     // ---------- editing operations (now = millis) ----------
     public static Group addGroup(Data data, String id, String name,
                                  long anchorFridayEpochDay, String firstPatternId,

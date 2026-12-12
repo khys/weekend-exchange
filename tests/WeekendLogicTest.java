@@ -46,6 +46,7 @@ public class WeekendLogicTest {
         testSeedVersionTie();
         testOrderingMerge();
         testSyncStatus();
+        testSetPatternForWeek();
         System.out.println("ALL TESTS PASSED: " + passed);
     }
 
@@ -520,6 +521,93 @@ public class WeekendLogicTest {
         Data m3 = WeekendLogic.merge(e, f);
         eq(WeekendLogic.sortedGroups(m3).get(0).name, "キッチンスポンジ",
            "group reorder propagates");
+    }
+
+    // ---------- 「今週末はこれ」指定 (ローテーションのずらし) ----------
+    private static void testSetPatternForWeek() {
+        long fri1127 = day(2026, 11, 27);
+        long fri1204 = day(2026, 12, 4);
+        long fri1211 = day(2026, 12, 11);
+        long fri1218 = day(2026, 12, 18);
+        long now = WeekendLogic.SEED_AT + 100000;
+
+        Data data = WeekendLogic.seedData();
+        Group g = groupByName(data, "シーツ・カバー類"); // 4パターン
+        ArrayList<Pattern> ps = WeekendLogic.sortedPatterns(g);
+        // 初期状態: 12/4=パターン1, 12/11=パターン2, 11/27=パターン4
+        check(WeekendLogic.patternForFriday(data, g, fri1211).id.equals(ps.get(1).id),
+              "before shift: 12/11 is pattern2");
+
+        // 今週末 (12/11) をパターン3に指定すると全体が1つずれる
+        check(WeekendLogic.setPatternForWeek(g, fri1211, ps.get(2).id, now),
+              "setPatternForWeek returns true");
+        eq(g.anchorFridayEpochDay, fri1211, "anchor friday moved to specified week");
+        eq(g.anchorPatternId, ps.get(2).id, "anchor pattern is chosen pattern");
+        eq(g.anchorUpdatedAt, now, "anchorUpdatedAt updated");
+        check(WeekendLogic.patternForFriday(data, g, fri1211).id.equals(ps.get(2).id),
+              "shifted: 12/11 is pattern3");
+        check(WeekendLogic.patternForFriday(data, g, fri1218).id.equals(ps.get(3).id),
+              "shifted: next week 12/18 is pattern4");
+        check(WeekendLogic.patternForFriday(data, g, fri1204).id.equals(ps.get(1).id),
+              "shifted: previous week 12/4 is pattern2");
+        check(WeekendLogic.patternForFriday(data, g, fri1127).id.equals(ps.get(0).id),
+              "shifted: 11/27 is pattern1");
+
+        // 同じパターンを指定し直してもローテーションは変わらない
+        String before = WeekendLogic.canonical(data);
+        check(WeekendLogic.setPatternForWeek(g, fri1211, ps.get(2).id, now + 1000),
+              "set same pattern returns true");
+        check(WeekendLogic.patternForFriday(data, g, fri1211).id.equals(ps.get(2).id)
+              && WeekendLogic.patternForFriday(data, g, fri1218).id.equals(ps.get(3).id)
+              && WeekendLogic.patternForFriday(data, g, fri1204).id.equals(ps.get(1).id),
+              "set same pattern is a no-op in effect");
+        check(WeekendLogic.canonical(data).equals(before),
+              "set same pattern keeps canonical state");
+
+        // 存在しないパターンIDでは何も変わらない
+        check(!WeekendLogic.setPatternForWeek(g, fri1211, "no-such-id", now + 2000),
+              "unknown pattern id rejected");
+        eq(g.anchorPatternId, ps.get(2).id, "anchor unchanged after rejected set");
+
+        // 同期マージ: 新しい指定が古い指定に勝つ (双方向)
+        Data older = WeekendLogic.seedData();
+        Data newer = WeekendLogic.seedData();
+        Group ng = groupByName(newer, "シーツ・カバー類");
+        ArrayList<Pattern> nps = WeekendLogic.sortedPatterns(ng);
+        WeekendLogic.setPatternForWeek(ng, fri1211, nps.get(2).id, now);
+        Data m1 = WeekendLogic.merge(older, newer);
+        Data m2 = WeekendLogic.merge(newer, older);
+        for (Data m : new Data[]{m1, m2}) {
+            Group mg = groupByName(m, "シーツ・カバー類");
+            check(WeekendLogic.patternForFriday(m, mg, fri1211).text.startsWith("シーツ（グレー）"),
+                  "merge: newer shift wins");
+            check(WeekendLogic.patternForFriday(m, mg, fri1204).text.startsWith("シーツ（青）"),
+                  "merge: shifted previous week");
+        }
+        // 同期ファイル経由でも同じ
+        Data m3 = WeekendLogic.mergeSyncFile(older, newer);
+        Group mg3 = groupByName(m3, "シーツ・カバー類");
+        check(WeekendLogic.patternForFriday(m3, mg3, fri1211).text.startsWith("シーツ（グレー）"),
+              "mergeSyncFile: newer shift wins");
+
+        // 内部の基準金曜が何週も前でも、今週末のパターンは正しく計算できる
+        Data old = WeekendLogic.seedData(); // 基準は 2026-12-04
+        Group og = groupByName(old, "タオル"); // 3パターン
+        long fri0101 = day(2027, 1, 1); // 12/4 から4週後
+        eq(WeekendLogic.dayOfWeek(fri0101), 5, "2027-01-01 is Friday");
+        // 4週後 = (0 + 4) % 3 = 1 -> パターン2
+        check(WeekendLogic.patternForFriday(old, og, fri0101).text.startsWith("バスタオル（白）"),
+              "old anchor: pattern for week 4 weeks later");
+        // そこから「今週末はパターン1」と指定できる
+        ArrayList<Pattern> ops = WeekendLogic.sortedPatterns(og);
+        check(WeekendLogic.setPatternForWeek(og, fri0101, ops.get(0).id, now),
+              "set from old anchor");
+        check(WeekendLogic.patternForFriday(old, og, fri0101).id.equals(ops.get(0).id),
+              "old anchor: specified pattern lands on that week");
+        check(WeekendLogic.patternForFriday(old, og, fri0101 + 7).id.equals(ops.get(1).id),
+              "old anchor: following week advances");
+        check(WeekendLogic.patternForFriday(old, og, fri0101 - 7).id.equals(ops.get(2).id),
+              "old anchor: previous week goes back");
     }
 
     // ---------- 共通同期UI: ステータス行と状態遷移 ----------
