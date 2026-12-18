@@ -4,8 +4,10 @@ debug.keystore
 
 # ビルド成果物
 *.apk
+*.aab
 *.idsig
 build-manual/
+build-aab/
 tests/build/
 .gradle/
 build/

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="jp.muse.weekendexchange">
-    <application android:label="週末交換タスク" android:theme="@style/AppTheme"
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.khys.weekendexchange">
+    <application android:name="io.github.khys.weekendexchange.WeekendApp" android:label="週末交換タスク" android:theme="@style/AppTheme"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name="io.github.khys.weekendexchange.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

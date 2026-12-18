@@ -1,12 +1,12 @@
 plugins { id "com.android.application" }
 android {
-    namespace "jp.muse.weekendexchange"
-    compileSdk 34
+    namespace "io.github.khys.weekendexchange"
+    compileSdk 36
     defaultConfig {
-        applicationId "jp.muse.weekendexchange"
+        applicationId "io.github.khys.weekendexchange"
         minSdk 24
-        targetSdk 34
-        versionCode 6
-        versionName "1.5"
+        targetSdk 36
+        versionCode 7
+        versionName "1.6"
     }
 }

@@ -1,7 +1,7 @@
-import jp.muse.weekendexchange.WeekendLogic;
-import jp.muse.weekendexchange.WeekendLogic.Data;
-import jp.muse.weekendexchange.WeekendLogic.Group;
-import jp.muse.weekendexchange.WeekendLogic.Pattern;
+import io.github.khys.weekendexchange.WeekendLogic;
+import io.github.khys.weekendexchange.WeekendLogic.Data;
+import io.github.khys.weekendexchange.WeekendLogic.Group;
+import io.github.khys.weekendexchange.WeekendLogic.Pattern;
 
 import java.util.ArrayList;
 
@@ -47,6 +47,7 @@ public class WeekendLogicTest {
         testOrderingMerge();
         testSyncStatus();
         testSetPatternForWeek();
+        testReportSummary();
         System.out.println("ALL TESTS PASSED: " + passed);
     }
 
@@ -664,5 +665,20 @@ public class WeekendLogicTest {
         eq(WeekendLogic.lastSyncStatusLine(st3, 540),
            "最終同期：失敗（2026-12-10 22:38）同期に失敗しました",
            "null reason gets default text");
+    }
+
+    // ---------- レポート送信サマリ (件数のみ、個人データなし) ----------
+    private static void testReportSummary() {
+        Data data = WeekendLogic.seedData();
+        // 実データ相当の文字列を入れてもサマリに漏れないこと
+        data.groups.get(0).name = "秘密のグループ名XYZ";
+        data.groups.get(0).patterns.get(0).text = "秘密のパターン本文XYZ";
+        String summary = WeekendLogic.reportSummary(data);
+        eq(summary, "groups: 3 patterns: 9", "report summary counts only");
+        check(!summary.contains("XYZ"), "report summary has no names or pattern text");
+        eq(WeekendLogic.reportSummary(null), "groups: 0 patterns: 0",
+           "report summary null data");
+        eq(WeekendLogic.reportSummary(new Data()), "groups: 0 patterns: 0",
+           "report summary empty data");
     }
 }
