@@ -44,7 +44,7 @@ import java.util.UUID;
  * 2台の端末のあいだで同期する。
  */
 public class MainActivity extends Activity {
-    private static final String VERSION = "1.6";
+    private static final String VERSION = "1.7";
     private static final int REQ_SYNC_OPEN = 1001;
     private static final int REQ_SYNC_CREATE = 1002;
     private static final int PAST_WEEKS = 4;
@@ -79,6 +79,11 @@ public class MainActivity extends Activity {
     private String deferredSyncText = null;
     private TextView syncFileStatusView = null;
     private TextView lastSyncStatusView = null;
+    private boolean reportBusy = false;
+    private TextView reportStatusView = null;
+    private TextView reportCrashView = null;
+    private TextView reportSendBtn = null;
+    private TextView reportResendBtn = null;
 
     // ---------- lifecycle ----------
     @Override protected void onCreate(Bundle saved) {
@@ -87,6 +92,7 @@ public class MainActivity extends Activity {
         buildUi();
         renderSchedule(true);
         syncFromFile();
+        autoSendPendingCrash();
     }
 
     @Override protected void onResume() {
@@ -654,6 +660,7 @@ public class MainActivity extends Activity {
         contentBox.addView(addGroup);
 
         contentBox.addView(syncCard());
+        contentBox.addView(diagCard());
         finishRender(scrollToTop);
         if (!scrollToTop) restoreScroll(keepY);
     }
@@ -990,23 +997,136 @@ public class MainActivity extends Activity {
         nlp.setMargins(dp(10), 0, 0, 0);
         row.addView(now, nlp);
         card.addView(row);
+        return card;
+    }
 
-        TextView report = btn("レポートを送信", false);
-        LinearLayout.LayoutParams repLp = new LinearLayout.LayoutParams(
+    /**
+     * 統一仕様の「診断」カード（同期カードとは独立）:
+     * 状態2行（最終送信の時刻と結果／未送信クラッシュ記録の有無）+
+     * 「レポートを送信」ボタン1つ。押したら即送信（プレビューなし）。
+     * 失敗したときだけ「再送」ボタンが出て、同じ本文を再送する。
+     * 共有シートへのフォールバックはない。
+     */
+    private LinearLayout diagCard() {
+        LinearLayout card = plainCard(dp(18));
+        TextView head = new TextView(this);
+        head.setText("診断");
+        head.setTextSize(16);
+        head.setTypeface(Typeface.DEFAULT_BOLD);
+        head.setTextColor(TEXT_DARK);
+        card.addView(head);
+
+        reportStatusView = new TextView(this);
+        reportStatusView.setTextSize(13);
+        reportStatusView.setTextColor(TEXT_MUTED);
+        reportStatusView.setPadding(0, dp(6), 0, 0);
+        card.addView(reportStatusView);
+
+        reportCrashView = new TextView(this);
+        reportCrashView.setTextSize(13);
+        reportCrashView.setTextColor(TEXT_MUTED);
+        reportCrashView.setPadding(0, dp(2), 0, 0);
+        card.addView(reportCrashView);
+
+        TextView help = new TextView(this);
+        help.setTextSize(13);
+        help.setTextColor(TEXT_DARK);
+        help.setLineSpacing(0, 1.2f);
+        help.setPadding(0, dp(10), 0, 0);
+        help.setText("不具合の調査用に、アプリの版数・端末情報・件数と状態・"
+            + "イベント／クラッシュログを送信します。"
+            + "グループ名やパターン本文は含まれません。"
+            + "クラッシュ記録は次回起動時に自動で送信されます。");
+        card.addView(help);
+
+        reportSendBtn = btn("レポートを送信", false);
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        repLp.setMargins(0, dp(10), 0, 0);
-        report.setLayoutParams(repLp);
-        report.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_SEND);
-            i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_SUBJECT, "週末交換タスク レポート");
-            i.putExtra(Intent.EXTRA_TEXT, ReportLog.buildReport(this, data,
+        sendLp.setMargins(0, dp(12), 0, 0);
+        reportSendBtn.setLayoutParams(sendLp);
+        reportSendBtn.setOnClickListener(v -> sendReport("manual",
+            ReportLog.buildReport(this, data,
+                WeekendLogic.lastSyncStatusLine(loadSyncStatus(),
+                    tzOffsetMinutes()))));
+        card.addView(reportSendBtn);
+
+        reportResendBtn = btn("再送", false);
+        LinearLayout.LayoutParams resendLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        resendLp.setMargins(0, dp(10), 0, 0);
+        reportResendBtn.setLayoutParams(resendLp);
+        reportResendBtn.setOnClickListener(v -> {
+            String[] pending = ReportLog.loadPendingReport(this);
+            if (pending != null) sendReport(pending[0], pending[1]);
+        });
+        card.addView(reportResendBtn);
+
+        refreshReportViews();
+        return card;
+    }
+
+    private void refreshReportViews() {
+        if (reportStatusView != null) {
+            reportStatusView.setText(WeekendLogic.reportStatusLine(
+                ReportLog.lastResultAt(this), ReportLog.lastResultOk(this),
+                ReportLog.lastResultMessage(this), tzOffsetMinutes()));
+        }
+        if (reportCrashView != null) {
+            reportCrashView.setText(WeekendLogic.reportCrashStatusLine(
+                ReportLog.hasPendingCrash(this)));
+        }
+        if (reportSendBtn != null) {
+            reportSendBtn.setEnabled(!reportBusy);
+            reportSendBtn.setClickable(!reportBusy);
+            reportSendBtn.setText(reportBusy ? "送信中…" : "レポートを送信");
+            reportSendBtn.setTextColor(reportBusy ? TEXT_MUTED : TEXT_DARK);
+        }
+        if (reportResendBtn != null) {
+            boolean show = !reportBusy
+                && ReportLog.loadPendingReport(this) != null;
+            reportResendBtn.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** レポートを Firestore へ送信する。失敗したら同じ本文を再送待ちに残す。 */
+    private void sendReport(final String kind, final String body) {
+        if (reportBusy) return;
+        reportBusy = true;
+        refreshReportViews();
+        new Thread(() -> ReportSender.send(this, kind, body, (ok, message) ->
+            handler.post(() -> {
+                reportBusy = false;
+                ReportLog.saveLastResult(this, System.currentTimeMillis(),
+                    ok, message);
+                if (ok) {
+                    // 本文にはクラッシュ記録も含まれるため、未送信扱いを解く
+                    ReportLog.clearPendingReport(this);
+                    ReportLog.clearPendingCrash(this);
+                } else {
+                    ReportLog.savePendingReport(this, kind, body);
+                }
+                refreshReportViews();
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            }))).start();
+    }
+
+    /**
+     * 起動時のクラッシュ記録自動送信（kind=crash）。
+     * 前回送信に失敗した crash 本文が残っていれば同じ本文を再送し、
+     * なければ未送信クラッシュ記録がある場合に本文を作って送る。
+     * 失敗したら再送待ちとして残る（診断カードの「再送」／次回起動）。
+     */
+    private void autoSendPendingCrash() {
+        String[] pending = ReportLog.loadPendingReport(this);
+        if (pending != null) {
+            if ("crash".equals(pending[0])) sendReport(pending[0], pending[1]);
+            return; // manual の再送待ちは自動送信しない
+        }
+        if (ReportLog.hasPendingCrash(this)) {
+            sendReport("crash", ReportLog.buildReport(this, data,
                 WeekendLogic.lastSyncStatusLine(loadSyncStatus(),
                     tzOffsetMinutes())));
-            startActivity(Intent.createChooser(i, "レポートを送信"));
-        });
-        card.addView(report);
-        return card;
+        }
     }
 
     /** 1台目の新規作成と2台目の既存選択を、同じ入口から選べるようにする。 */

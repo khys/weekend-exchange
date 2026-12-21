@@ -195,6 +195,29 @@ public final class WeekendLogic {
         return "groups: " + data.groups.size() + " patterns: " + patterns;
     }
 
+    /**
+     * 診断カード1行目: 最終送信の時刻と結果。
+     * 未送信「最終送信：まだ送信していません」、
+     * 成功「最終送信：成功（YYYY-MM-DD HH:MM）」、
+     * 失敗「最終送信：失敗（YYYY-MM-DD HH:MM）<理由>」。
+     */
+    public static String reportStatusLine(long lastAtMillis, boolean ok,
+                                          String message, int tzOffsetMinutes) {
+        if (lastAtMillis <= 0) return "最終送信：まだ送信していません";
+        String when = formatSyncTimestamp(lastAtMillis, tzOffsetMinutes);
+        if (ok) return "最終送信：成功（" + when + "）";
+        String reason = (message == null || message.trim().isEmpty())
+            ? "送信に失敗しました" : message.trim();
+        return "最終送信：失敗（" + when + "）" + reason;
+    }
+
+    /** 診断カード2行目: 未送信クラッシュ記録の有無。 */
+    public static String reportCrashStatusLine(boolean hasPendingCrash) {
+        return hasPendingCrash
+            ? "未送信のクラッシュ記録：あります"
+            : "未送信のクラッシュ記録：ありません";
+    }
+
     // ---------- anchor weekend rule ----------
     /** その日以前で最も近い金曜 (当日が金曜なら当日)。 */
     public static long mostRecentFriday(long epochDay) {

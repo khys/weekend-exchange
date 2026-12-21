@@ -2,8 +2,8 @@ package io.github.khys.weekendexchange;
 
 import android.app.Application;
 
-/** Installs crash recording so failures can be shared via the
- * in-app report button. Nothing leaves the device on its own. */
+/** Installs crash recording. The record is sent automatically on the
+ * next launch (kind=crash) and is also included in manual reports. */
 public class WeekendApp extends Application {
     @Override
     public void onCreate() {

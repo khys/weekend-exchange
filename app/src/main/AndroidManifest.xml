@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.khys.weekendexchange">
+    <!-- 診断レポートのFirestore送信用 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application android:name="io.github.khys.weekendexchange.WeekendApp" android:label="週末交換タスク" android:theme="@style/AppTheme"
         android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round">
         <activity android:name="io.github.khys.weekendexchange.MainActivity" android:exported="true">

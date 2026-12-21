@@ -48,6 +48,7 @@ public class WeekendLogicTest {
         testSyncStatus();
         testSetPatternForWeek();
         testReportSummary();
+        testReportStatus();
         System.out.println("ALL TESTS PASSED: " + passed);
     }
 
@@ -680,5 +681,27 @@ public class WeekendLogicTest {
            "report summary null data");
         eq(WeekendLogic.reportSummary(new Data()), "groups: 0 patterns: 0",
            "report summary empty data");
+    }
+
+    // ---------- 診断カード: 最終送信と未送信クラッシュの状態行 ----------
+    private static void testReportStatus() {
+        // 2026-12-10 22:38 JST (= 13:38 UTC) の millis
+        long jst2238 = ((day(2026, 12, 10) * 24 + 13) * 60 + 38) * 60000L;
+        eq(WeekendLogic.reportStatusLine(0, false, null, 540),
+           "最終送信：まだ送信していません", "report never sent");
+        eq(WeekendLogic.reportStatusLine(jst2238, true, "レポートを送信しました", 540),
+           "最終送信：成功（2026-12-10 22:38）", "report success line");
+        eq(WeekendLogic.reportStatusLine(jst2238, false,
+               "送信に失敗しました (HTTP 403)", 540),
+           "最終送信：失敗（2026-12-10 22:38）送信に失敗しました (HTTP 403)",
+           "report failure line shows reason");
+        eq(WeekendLogic.reportStatusLine(jst2238, false, null, 540),
+           "最終送信：失敗（2026-12-10 22:38）送信に失敗しました",
+           "report failure null reason gets default text");
+        eq(WeekendLogic.reportCrashStatusLine(true),
+           "未送信のクラッシュ記録：あります",
+           "pending crash line");
+        eq(WeekendLogic.reportCrashStatusLine(false),
+           "未送信のクラッシュ記録：ありません", "no pending crash line");
     }
 }
