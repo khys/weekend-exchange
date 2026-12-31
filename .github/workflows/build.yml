@@ -5,8 +5,15 @@
 # CI では行わず、別途行う。
 name: Build
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/') }}
+
 on:
   push:
+    paths-ignore:
+      - \"**/*.md\"
+      - \"docs/**\"
     branches: [main]
   pull_request:
   workflow_dispatch:
@@ -14,6 +21,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -38,6 +46,7 @@ jobs:
         run: bash tests/run-tests.sh
 
       - name: Set up Gradle
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         uses: gradle/actions/setup-gradle@v6
         with:
           # compileSdk 36 には AGP 8.9.1 以上が必要で、その AGP は
@@ -46,9 +55,11 @@ jobs:
           cache-provider: basic
 
       - name: Build debug APK
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         run: gradle :app:assembleDebug --stacktrace
 
       - name: Upload APK
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v7
         with:
           name: WeekendExchange-debug
