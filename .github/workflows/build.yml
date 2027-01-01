@@ -1,8 +1,8 @@
-# push / pull request のたびに JVM テストを実行し、デバッグAPKを
-# アーティファクトとして保存する。
-# 注意: 署名はランナーが自動生成するデバッグ鍵のため、実行ごとに鍵が変わり
-# 既存インストールへの上書きはできない（動作確認用）。配布用APK/AABの署名は
-# CI では行わず、別途行う。
+# push は JVM テスト＋機械的ガードのみ（Actions 分数削減）。
+# pull request / 手動実行 / タグでは署名なし（デバッグ鍵）APK
+# ビルド＋ merged manifest の権限許可リスト検査も行う。
+# このリポジトリは公開のため、署名は分離する: 統一鍵で署名した
+# AAB は CI の外で作り、Play へのアップロードも CI ではしない。
 name: Build
 
 concurrency:
@@ -42,7 +42,7 @@ jobs:
           ln -s "$JAVA_HOME" "$RUNNER_TEMP/toolchain/jdk"
           echo "ANDROID_TOOLCHAIN=$RUNNER_TEMP/toolchain" >> "$GITHUB_ENV"
 
-      - name: Run JVM tests
+      - name: Run JVM tests and guards
         run: bash tests/run-tests.sh
 
       - name: Set up Gradle
@@ -57,6 +57,11 @@ jobs:
       - name: Build debug APK
         if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         run: gradle :app:assembleDebug --stacktrace
+
+      # 依存追加で権限が増えたらここで止まる（許可リスト方式）
+      - name: Check merged-manifest permissions
+        if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+        run: python3 tests/check-merged-permissions.py
 
       - name: Upload APK
         if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')

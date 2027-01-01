@@ -1,1 +1,8 @@
-plugins { id "com.android.application" version "8.9.1" apply false }
+// Kotlin + Compose compiler plugin（v1.8 で画面を Jetpack Compose 化）。
+// AGP 8.9.1 / Kotlin 2.0.21 / Compose BOM 2024.12.01 の組み合わせ
+// （デイリーチェックリスト v1.10・周期リマインダー v1.9 と同じ型）。
+plugins {
+    id "com.android.application" version "8.9.1" apply false
+    id "org.jetbrains.kotlin.android" version "2.0.21" apply false
+    id "org.jetbrains.kotlin.plugin.compose" version "2.0.21" apply false
+}

@@ -1,10 +1,10 @@
-# 週末交換タスク
+# 週末交換タスク (v1.8)
 
 週末（金〜日）ごとの洗濯・交換スケジュールを表示する Android アプリです。
 タスク管理ではなくスケジュール帳で、完了チェックや通知、ウィジェットはありません。
 
 - パッケージ名: `io.github.khys.weekendexchange`
-- バージョン: 1.7（versionCode 8）
+- バージョン: 1.8（versionCode 9）
 - 対応: Android 7.0（API 24）以上
 - アカウント・広告なし。ネットワーク権限は診断レポート送信にだけ使います。
 
@@ -88,20 +88,28 @@ JSON ファイルで同期します。
 ## ビルド
 
 ```bash
-./build-manual.sh     # aapt2 -> javac -> d8 -> zipalign -> apksigner
-                      # WeekendExchangeTasks.apk を生成
-./tests/run-tests.sh  # WeekendLogic の JVM テスト
+gradle :app:assembleDebug   # デバッグ APK
+./tests/run-tests.sh        # 機械的ガード＋ WeekendLogic の JVM テスト
 ```
 
-前提：JDK と Android SDK（platform 36 / build-tools 36.0.0）。
-ツールチェーンの場所は環境変数 `ANDROID_TOOLCHAIN` で指定できます
-（デフォルトは `$HOME/workspace/android-toolchain`）。
-通常の Gradle プロジェクト構成でもあるので Android Studio でも開けます。
+前提：JDK 17 と Android SDK（platform 36）。Gradle 8.11.1 以上。
+v1.7 以前は Gradle を使わず Android SDK build-tools だけでも
+ビルドできましたが、v1.8 の Compose 化以降は Gradle が必要です
+（`build-manual.sh` / `build-aab.sh` は旧版用）。
+テスト用ツールチェーンの場所は環境変数 `ANDROID_TOOLCHAIN` で
+指定できます。
 
 ### 署名鍵について
 
-リリース APK は、プロジェクト外で中央管理されている共通署名鍵で署名します
-（鍵の場所は環境変数 `MUSE_UNIFIED_KS` / `MUSE_UNIFIED_PW_FILE` で変更可能）。
-鍵が見つからない場合、ビルドは代替鍵を生成せずエラーで停止します。
-**署名鍵が変わると既存インストールへの上書きインストールができなくなる**ため、
-鍵は厳重に保管してください。鍵ファイル自体はこのリポジトリには含まれません。
+リリース署名は環境変数 `KEYSTORE_PATH` / `KEYSTORE_PASSWORD` /
+`KEY_ALIAS` で渡した場合だけ有効になります。鍵ファイル自体は
+このリポジトリには含まれません。
+**署名鍵が変わると既存インストールへの上書きインストールが
+できなくなる**ため、鍵は厳重に保管してください。
+
+## 変更履歴
+
+- **1.8**: 画面を Jetpack Compose 化。白地・薄枠・影なしの土台に、
+  主ボタン・直近の週末の枠・タイトル横の印などへ、移行前の主色
+  （深い橙 #E65100）の同系で一段濃い #BF360C を適用。交換判定・同期・保存形式は従来どおりで、
+  既存データはそのまま引き継がれます

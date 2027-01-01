@@ -1,4 +1,20 @@
-plugins { id "com.android.application" }
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "org.jetbrains.kotlin.plugin.compose"
+}
+
+// Release signing is opt-in via environment variables so that local and
+// pull-request builds work without the key. This repository is public,
+// so signing stays separated: the signed AAB is built outside CI with
+// the unified key supplied through the environment (never in Actions
+// secrets of a public repo). The key password is the same as the
+// store password for the unified key.
+def keystorePath = System.getenv("KEYSTORE_PATH")
+def keystorePassword = System.getenv("KEYSTORE_PASSWORD")
+def signingKeyAlias = System.getenv("KEY_ALIAS") ?: "muse"
+def hasReleaseKey = keystorePath && keystorePassword
+
 android {
     namespace "io.github.khys.weekendexchange"
     compileSdk 36
@@ -6,7 +22,48 @@ android {
         applicationId "io.github.khys.weekendexchange"
         minSdk 24
         targetSdk 36
-        versionCode 8
-        versionName "1.7"
+        versionCode 9
+        versionName "1.8"
     }
+    signingConfigs {
+        release {
+            if (hasReleaseKey) {
+                storeFile file(keystorePath)
+                storePassword keystorePassword
+                keyAlias signingKeyAlias
+                keyPassword keystorePassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // v1.8: R8 (minify) + リソース縮小を有効化（移行の標準）。
+            // keep ルールの根拠は proguard-rules.pro 参照。
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+    buildFeatures {
+        compose true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // 画面 Compose（v1.8）。交換判定・同期・保存・レポートの
+    // ロジックは Java のまま。ウィジェット・通知はない。
+    implementation platform("androidx.compose:compose-bom:2024.12.01")
+    implementation "androidx.compose.ui:ui"
+    implementation "androidx.compose.material3:material3"
+    implementation "androidx.activity:activity-compose:1.9.3"
 }

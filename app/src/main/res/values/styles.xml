@@ -2,10 +2,19 @@
 <resources>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#E65100</item>
+        <!-- アプリ色は移行前の主色 #E65100（深い橙）の同系で一段濃い
+             #BF360C（白文字コントラスト確保）。ダイアログ等の
+             アクセント。テーマ色ポリシーB（土台共通＋アプリ色）。 -->
+        <item name="android:colorAccent">#BF360C</item>
         <item name="android:statusBarColor">#FFFFFF</item>
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:navigationBarColor">#FAF8F5</item>
-        <item name="android:windowBackground">#FAF8F5</item>
+        <item name="android:navigationBarColor">#F7F8FA</item>
+        <item name="android:windowBackground">#F7F8FA</item>
+    </style>
+    <!-- 旧View部品（ダイアログ等）でも影を付けない。
+         tests/check-flat-buttons.sh がこの指定の残存を守る。 -->
+    <style name="FlatButton" parent="android:Widget.Material.Button">
+        <item name="android:elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
     </style>
 </resources>
