@@ -12,8 +12,8 @@ concurrency:
 on:
   push:
     paths-ignore:
-      - \"**/*.md\"
-      - \"docs/**\"
+      - "**/*.md"
+      - "docs/**"
     branches: [main]
   pull_request:
   workflow_dispatch:
