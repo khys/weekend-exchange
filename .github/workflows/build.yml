@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          # libs/ui-kit（共通UIライブラリ）の取得に必要
+          submodules: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
@@ -66,19 +69,36 @@ jobs:
         if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
         run: python3 tests/check-merged-permissions.py
 
+      # 署名分離: このリポジトリは公開のため統一鍵はCIに置かない。
+      # 未署名AABを作り、VMで統一鍵署名してからPlayへ出す。
+      - name: Build unsigned release AAB
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        run: gradle :app:bundleRelease --stacktrace
+
+      - name: Check merged-manifest permissions (release)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+        run: python3 tests/check-merged-permissions.py
+
       # 取得はRelease経由のみ（artifact zipは取得先ホストが毎回変わり
       # 承認カードが出るため不使用）。ci-latestは下書きReleaseで非公開。
-      - name: Publish APK to ci-latest draft release
+      - name: Publish APK and unsigned AAB to ci-latest draft release
         if: (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')) && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SRC="$(ls app/build/outputs/apk/debug/*.apk)"
           cp "$SRC" "$RUNNER_TEMP/WeekendExchange-debug.apk"
+          AAB="$(ls app/build/outputs/bundle/release/*.aab)"
+          # 未署名であること（署名はVMで統一鍵を使って行う）。
+          if jarsigner -verify "$AAB" 2>/dev/null | grep -q "jar verified"; then
+            echo "ERROR: AAB is already signed" >&2
+            exit 1
+          fi
+          cp "$AAB" "$RUNNER_TEMP/WeekendExchange-unsigned.aab"
           if ! gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | grep -qx ci-latest; then
             gh release create ci-latest --repo "$GITHUB_REPOSITORY" --draft \
               --title "ci-latest" --notes "CI build assets for retrieval (draft; not a public release)" \
               --target "$GITHUB_SHA" || true
           fi
-          gh release upload ci-latest "$RUNNER_TEMP/WeekendExchange-debug.apk" --repo "$GITHUB_REPOSITORY" --clobber
-          sha256sum "$RUNNER_TEMP/WeekendExchange-debug.apk"
+          gh release upload ci-latest "$RUNNER_TEMP/WeekendExchange-debug.apk" "$RUNNER_TEMP/WeekendExchange-unsigned.aab" --repo "$GITHUB_REPOSITORY" --clobber
+          sha256sum "$RUNNER_TEMP/WeekendExchange-debug.apk" "$RUNNER_TEMP/WeekendExchange-unsigned.aab"

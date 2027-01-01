@@ -2,3 +2,11 @@ pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal()
 dependencyResolutionManagement { repositories { google(); mavenCentral() } }
 rootProject.name = "WeekendExchangeNative"
 include ":app"
+// 共通UIライブラリ ui-kit（public repo khys/ui-kit）。libs/ui-kit に
+// git submodule として置き、版は gitlink（v0.1.5 のコミット）で固定する。
+// 依存行 io.github.khys:ui-kit:0.1.5 はこのローカル実体へ差し替わる。
+includeBuild("libs/ui-kit") {
+    dependencySubstitution {
+        substitute module("io.github.khys:ui-kit") using project(":ui-kit")
+    }
+}

@@ -5,7 +5,7 @@
 # 再発防止は「気をつける」でなくここで止める:
 #  1. setContent を持つ全 Kotlin ファイルが、insets 内蔵の共通部品
 #     FlatScreen か、明示的な insets padding を使うこと
-#  2. FlatTheme.kt の FlatScreen から safeDrawingPadding が
+#  2. ui-kit FlatTheme.kt の FlatScreen から safeDrawingPadding が
 #     消えていないこと (部品を骨抜きにできない)
 #  3. setContentView を持つ Java Activity が WindowInsets を
 #     処理していること (旧View画面も同じ崩れ方をする)
@@ -14,7 +14,7 @@ set -u
 cd "$(dirname "$0")/.."
 fail=0
 SRC=app/src/main/java
-THEME=$(find "$SRC" -name 'FlatTheme.kt' | head -1)
+THEME="libs/ui-kit/ui-kit/src/main/java/io/github/khys/uikit/FlatTheme.kt"
 
 # 1. Compose 画面（import 行だけでは通さない。実際の呼び出しが要る）
 for f in $(grep -rl 'setContent' "$SRC" --include='*.kt'); do

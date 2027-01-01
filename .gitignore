@@ -13,3 +13,7 @@ tests/build/
 build/
 app/build/
 local.properties
+
+# 検証記録・実機スクショ（public repoへ入れない）
+preview/*-check.md
+preview/shots*/

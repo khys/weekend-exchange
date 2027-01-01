@@ -1,0 +1,3 @@
+[submodule "libs/ui-kit"]
+	path = libs/ui-kit
+	url = https://github.com/khys/ui-kit.git

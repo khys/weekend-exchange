@@ -2,6 +2,7 @@ package io.github.khys.weekendexchange
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.SharedPreferences
 import android.database.Cursor
 import android.net.Uri
@@ -61,6 +62,19 @@ import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.util.TimeZone
 import java.util.UUID
+import io.github.khys.uikit.BodyText
+import io.github.khys.uikit.FlatButton
+import io.github.khys.uikit.FlatCard
+import io.github.khys.uikit.FlatChip
+import io.github.khys.uikit.FlatOutlinedButton
+import io.github.khys.uikit.FlatTheme
+import io.github.khys.uikit.FlatThemeMode
+import io.github.khys.uikit.FlatThemeModeSelector
+import io.github.khys.uikit.MutedText
+import io.github.khys.uikit.NoteText
+import io.github.khys.uikit.SectionTitle
+import io.github.khys.uikit.flatAccent
+import io.github.khys.uikit.flatPalette
 import kotlinx.coroutines.launch
 
 /**
@@ -70,7 +84,9 @@ import kotlinx.coroutines.launch
  * 編集内容は SAF 同期ファイル (共有 Drive フォルダ想定) で
  * 2台の端末のあいだで同期する。
  *
- * v1.8 で画面だけ Jetpack Compose 化した。交換判定
+ * v1.8 で画面だけ Jetpack Compose 化し、v1.9 で共通UI
+ * ライブラリ ui-kit（v0.1.5）へ移して明暗テーマ切り替えを
+ * 足した。交換判定
  * （WeekendLogic）・同期（SAF の JSON ファイル）・保存（Store）・
  * 診断レポート送信のロジックは従来の Java のまま。保存形式
  * （filesDir/data.json と同期ファイルの JSON）も従来どおりで、
@@ -84,7 +100,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     companion object {
-        private const val VERSION = "1.8"
+        private const val VERSION = "1.9"
         private const val REQ_SYNC_OPEN = 1001
         private const val REQ_SYNC_CREATE = 1002
         private const val PAST_WEEKS = 4
@@ -96,11 +112,13 @@ class MainActivity : ComponentActivity() {
         // デイリーの緑 #00796B・周期の紫 #6A1B9A とは被らない。
         // アイコンの地 #EF6C00・矢印 #E65100・帯 #BF360C と同系で、
         // 絵柄も色も変更不要。テーマ色ポリシーBの型として
-        // FlatTheme の accent に1つ渡す。副ボタン文字は紺のまま。
+        // FlatTheme の accent に1つ渡す。暗テーマでは ui-kit が
+        // accent を白へ寄せるため、accent 上の文字は黒にする
+        // （onAccent 参照）。グループ名チップ等の薄い橙地は
+        // 明テーマだけの色で、暗テーマでは役割色 secondaryFill
+        // へ落とす（accentTint 参照）。
         private val ACCENT = Color(0xFFBF360C)
-        private val ACCENT_DARK = Color(0xFFBF360C)
-        private val CHIP_BG = Color(0xFFFFF3E0)
-        private val PAST_CARD = Color(0xFFF5F5F5)
+        private val ACCENT_TINT_LIGHT = Color(0xFFFFF3E0)
     }
 
     private enum class Screen { SCHEDULE, EDIT }
@@ -112,6 +130,7 @@ class MainActivity : ComponentActivity() {
     private var uiTick by mutableIntStateOf(0)
     private var screen by mutableStateOf(Screen.SCHEDULE)
     private var reportBusy by mutableStateOf(false)
+    private var themeMode by mutableStateOf(FlatThemeMode.System)
 
     // ---- 同期の状態 (従来どおり) ----
     private var syncBusy = false
@@ -130,8 +149,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         data = Store.load(this)
+        themeMode = when (prefs().getString("themeMode", "system")) {
+            "light" -> FlatThemeMode.Light
+            "dark" -> FlatThemeMode.Dark
+            else -> FlatThemeMode.System
+        }
         setContent {
-            FlatTheme(accent = ACCENT) {
+            // 共通ライブラリ ui-kit の FlatTheme へ accent と
+            // 明暗モードを渡す。モードの保存はアプリ側
+            // （prefs の themeMode、既定はシステムに従う）。
+            FlatTheme(accent = ACCENT, mode = themeMode) {
                 HomeScreen()
             }
         }
@@ -380,14 +407,14 @@ class MainActivity : ComponentActivity() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(FlatColors.Background)
+                .background(flatPalette().background)
                 .safeDrawingPadding(),
         ) {
             // ヘッダー（白地＋アプリ色のアクセントバー＋画面切替）
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(flatPalette().surface)
                     .padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -401,17 +428,18 @@ class MainActivity : ComponentActivity() {
                     "週末交換タスク",
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = 12.dp),
                 )
-                SmallChip(
+                FlatChip(
                     if (screen == Screen.SCHEDULE) {
                         "編集・同期"
                     } else {
                         "スケジュールに戻る"
                     },
+                    selected = false,
                 ) {
                     if (screen == Screen.SCHEDULE) {
                         screen = Screen.EDIT
@@ -428,7 +456,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(FlatColors.Border),
+                    .background(flatPalette().border),
             )
 
             Box(modifier = Modifier.weight(1f)) {
@@ -449,7 +477,7 @@ class MainActivity : ComponentActivity() {
                             "今週に戻る",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = onAccent(),
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(16.dp)
@@ -475,7 +503,7 @@ class MainActivity : ComponentActivity() {
             Text(
                 "WeekendExchangeTasks v$VERSION",
                 fontSize = 11.sp,
-                color = FlatColors.Grey,
+                color = flatPalette().muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -484,47 +512,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** 小さいピル（周期リマインダーの SmallChip 型）。
-     * 主操作だけアプリ色地・白文字、副操作は薄灰地・紺文字、
-     * 削除だけ赤文字。 */
+    /** accent の上に置く文字色。明テーマの accent #BF360C は
+     * 白文字（コントラスト 5.60）、暗テーマでは ui-kit が accent を
+     * 白へ寄せて明るくするため黒文字の方が読める。 */
     @Composable
-    private fun SmallChip(
-        label: String,
-        modifier: Modifier = Modifier,
-        primary: Boolean = false,
-        danger: Boolean = false,
-        onClick: () -> Unit,
-    ) {
-        Text(
-            label,
-            fontSize = 13.sp,
-            fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
-            color = when {
-                primary -> Color.White
-                danger -> FlatColors.ErrorRed
-                else -> FlatColors.Navy
-            },
-            textAlign = TextAlign.Center,
-            modifier = modifier
-                .background(
-                    if (primary) flatAccent() else FlatColors.SecondaryFill,
-                    RoundedCornerShape(18.dp),
-                )
-                .then(
-                    if (primary) {
-                        Modifier
-                    } else {
-                        Modifier.border(
-                            1.dp,
-                            FlatColors.Border,
-                            RoundedCornerShape(18.dp),
-                        )
-                    },
-                )
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-    }
+    private fun onAccent(): Color =
+        if (flatPalette().dark) Color.Black else Color.White
+
+    /** グループ名チップ等の薄い橙地。暗テーマでは明るい橙地が
+     * 浮くため、役割色 secondaryFill へ落とす。 */
+    @Composable
+    private fun accentTint(): Color =
+        if (flatPalette().dark) {
+            flatPalette().secondaryFill
+        } else {
+            ACCENT_TINT_LIGHT
+        }
 
     // ---------- schedule screen ----------
     @Composable
@@ -555,7 +558,7 @@ class MainActivity : ComponentActivity() {
                         "グループがありません。右上の「編集・同期」から" +
                             "追加してください。",
                         fontSize = 15.sp,
-                        color = FlatColors.TextDark,
+                        color = flatPalette().text,
                         modifier = Modifier.padding(top = 16.dp),
                     )
                 }
@@ -611,12 +614,16 @@ class MainActivity : ComponentActivity() {
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    if (isPast && !isAnchor) PAST_CARD else Color.White,
+                    if (isPast && !isAnchor) {
+                        flatPalette().secondaryFill
+                    } else {
+                        flatPalette().surface
+                    },
                     RoundedCornerShape(11.dp),
                 )
                 .border(
                     if (isAnchor) 2.dp else 1.dp,
-                    if (isAnchor) flatAccent() else FlatColors.Border,
+                    if (isAnchor) flatAccent() else flatPalette().border,
                     RoundedCornerShape(11.dp),
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -629,9 +636,9 @@ class MainActivity : ComponentActivity() {
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (isPast && !isAnchor) {
-                        FlatColors.Grey
+                        flatPalette().muted
                     } else {
-                        FlatColors.TextDark
+                        flatPalette().text
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -640,10 +647,10 @@ class MainActivity : ComponentActivity() {
                     WeekendLogic.relativeWeekendLabel(friday, today),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = if (isAnchor) Color.White else FlatColors.Grey,
+                    color = if (isAnchor) onAccent() else flatPalette().muted,
                     modifier = Modifier
                         .background(
-                            if (isAnchor) flatAccent() else CHIP_BG,
+                            if (isAnchor) flatAccent() else accentTint(),
                             RoundedCornerShape(14.dp),
                         )
                         .then(
@@ -652,7 +659,7 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 Modifier.border(
                                     1.dp,
-                                    FlatColors.Border,
+                                    flatPalette().border,
                                     RoundedCornerShape(14.dp),
                                 )
                             },
@@ -667,7 +674,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxWidth()
                             .padding(top = 12.dp)
                             .height(1.dp)
-                            .background(FlatColors.Border),
+                            .background(flatPalette().border),
                     )
                 }
                 GroupScheduleRow(g, friday)
@@ -684,11 +691,11 @@ class MainActivity : ComponentActivity() {
                 g.name,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = ACCENT_DARK,
+                color = flatAccent(),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .widthIn(max = 140.dp)
-                    .background(CHIP_BG, RoundedCornerShape(8.dp))
+                    .background(accentTint(), RoundedCornerShape(8.dp))
                     .border(1.dp, flatAccent(), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             )
@@ -699,7 +706,7 @@ class MainActivity : ComponentActivity() {
                 Text(
                     p?.text ?: "（パターンがありません）",
                     fontSize = 16.sp,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     lineHeight = 19.sp,
                 )
                 if (g.showNextWeek) {
@@ -712,7 +719,7 @@ class MainActivity : ComponentActivity() {
                     Text(
                         next?.text ?: "（パターンがありません）",
                         fontSize = 14.sp,
-                        color = FlatColors.Grey,
+                        color = flatPalette().muted,
                         lineHeight = 17.sp,
                     )
                 }
@@ -726,7 +733,7 @@ class MainActivity : ComponentActivity() {
             text,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
-            color = FlatColors.Grey,
+            color = flatPalette().muted,
             modifier = modifier,
         )
     }
@@ -749,7 +756,7 @@ class MainActivity : ComponentActivity() {
                     "グループとパターンの編集",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     modifier = Modifier.padding(top = 14.dp),
                 )
                 NoteText(
@@ -772,6 +779,8 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(18.dp))
                 FlatButton("グループを追加", onClick = { promptAddGroup() })
                 Spacer(Modifier.height(14.dp))
+                DisplayCard()
+                Spacer(Modifier.height(14.dp))
                 SyncCard()
                 Spacer(Modifier.height(14.dp))
                 DiagCard()
@@ -788,7 +797,7 @@ class MainActivity : ComponentActivity() {
                     g.name,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -796,7 +805,7 @@ class MainActivity : ComponentActivity() {
                     "${g.patterns.size}パターン・" +
                         "${g.patterns.size}週で1回り",
                     fontSize = 13.sp,
-                    color = FlatColors.Grey,
+                    color = flatPalette().muted,
                 )
             }
 
@@ -814,7 +823,7 @@ class MainActivity : ComponentActivity() {
                     "）のパターン",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = FlatColors.TextDark,
+                color = flatPalette().text,
                 modifier = Modifier.padding(top = 10.dp),
             )
             Row(
@@ -824,12 +833,14 @@ class MainActivity : ComponentActivity() {
                 Text(
                     thisWeek?.text ?: "（パターンがありません）",
                     fontSize = 15.sp,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     lineHeight = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                SmallChip("変更") { promptThisWeekPattern(g, thisFriday) }
+                FlatChip("変更", selected = false) {
+                        promptThisWeekPattern(g, thisFriday)
+                    }
             }
             NoteText(
                 "変更すると、前後の週末のパターンも合わせてずれます。",
@@ -955,8 +966,9 @@ class MainActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (a in actions) {
-                SmallChip(
+                FlatChip(
                     a.label,
+                    selected = false,
                     danger = a.danger,
                     onClick = a.onClick,
                 )
@@ -977,12 +989,12 @@ class MainActivity : ComponentActivity() {
                 .fillMaxWidth()
                 .padding(top = 10.dp)
                 .background(
-                    FlatColors.SecondaryFill,
+                    flatPalette().secondaryFill,
                     RoundedCornerShape(11.dp),
                 )
                 .border(
                     1.dp,
-                    FlatColors.Border,
+                    flatPalette().border,
                     RoundedCornerShape(11.dp),
                 )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -993,7 +1005,7 @@ class MainActivity : ComponentActivity() {
                     number.toString(),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = onAccent(),
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .background(flatAccent(), RoundedCornerShape(10.dp))
@@ -1003,7 +1015,7 @@ class MainActivity : ComponentActivity() {
                 Text(
                     p.text,
                     fontSize = 15.sp,
-                    color = FlatColors.TextDark,
+                    color = flatPalette().text,
                     lineHeight = 18.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -1013,9 +1025,9 @@ class MainActivity : ComponentActivity() {
                         "今週末",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = ACCENT_DARK,
+                        color = flatAccent(),
                         modifier = Modifier
-                            .background(CHIP_BG, RoundedCornerShape(10.dp))
+                            .background(accentTint(), RoundedCornerShape(10.dp))
                             .border(
                                 1.dp,
                                 flatAccent(),
@@ -1119,7 +1131,7 @@ class MainActivity : ComponentActivity() {
                     ""
                 }
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(
                 "今週末（" +
                     WeekendLogic.formatMonthDayWeekday(thisFriday) + "〜" +
@@ -1146,6 +1158,57 @@ class MainActivity : ComponentActivity() {
         dialog.show()
         trackDialog(dialog)
     }
+
+    /** 表示テーマの選択。保存はアプリ側 prefs（themeMode）で、
+     * 既定はシステムに従う。同期データには含めない（端末ごとの
+     * 表示設定のため）。 */
+    @Composable
+    private fun DisplayCard() {
+        FlatCard {
+            SectionTitle("表示")
+            BodyText("表示テーマ", modifier = Modifier.padding(top = 8.dp))
+            FlatThemeModeSelector(
+                themeMode,
+                onModeChange = { mode ->
+                    themeMode = mode
+                    prefs().edit().putString(
+                        "themeMode",
+                        when (mode) {
+                            FlatThemeMode.Light -> "light"
+                            FlatThemeMode.Dark -> "dark"
+                            FlatThemeMode.System -> "system"
+                        },
+                    ).apply()
+                },
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            NoteText(
+                "「システムに従う」は端末の明暗設定に合わせます。",
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+
+    // 旧Viewダイアログも表示テーマの明暗に合わせる
+    // （暗で白く浮かせない）。
+    private fun isDarkEffective(): Boolean = when (themeMode) {
+        FlatThemeMode.Dark -> true
+        FlatThemeMode.Light -> false
+        FlatThemeMode.System ->
+            (resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun dialogThemeRes(): Int =
+        if (isDarkEffective()) {
+            io.github.khys.uikit.R.style.FlatDialogDark
+        } else {
+            io.github.khys.uikit.R.style.FlatDialogLight
+        }
+
+    private fun alertBuilder(): AlertDialog.Builder =
+        AlertDialog.Builder(this, dialogThemeRes())
 
     /**
      * 共通同期UI仕様の「同期」カード:
@@ -1315,7 +1378,7 @@ class MainActivity : ComponentActivity() {
 
     /** 1台目の新規作成と2台目の既存選択を、同じ入口から選べるようにする。 */
     private fun promptSyncFileChoice() {
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle("同期ファイル")
             .setItems(arrayOf("既存のファイルを選ぶ", "新規作成する")) { _, which ->
                 if (which == 0) {
@@ -1391,7 +1454,7 @@ class MainActivity : ComponentActivity() {
         box.setPadding(pad, padV, pad, 0)
         val input = dialogInput(initial, multiline, hint)
         box.addView(input)
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(title)
             .setView(box)
             .setPositiveButton("保存") { _, _ ->
@@ -1427,7 +1490,7 @@ class MainActivity : ComponentActivity() {
         )
         lp.setMargins(0, padV, 0, 0)
         box.addView(patternInput, lp)
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle("グループを追加")
             .setView(box)
             .setPositiveButton("追加") { _, _ ->
@@ -1457,7 +1520,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun confirm(title: String, message: String, action: () -> Unit) {
-        val dialog = AlertDialog.Builder(this)
+        val dialog = alertBuilder()
             .setTitle(title)
             .setMessage(message)
             .setPositiveButton("はい") { _, _ -> action() }

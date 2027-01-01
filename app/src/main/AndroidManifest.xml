@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- versionCode 9 / versionName 1.8 — keep in sync with app/build.gradle -->
+<!-- versionCode 10 / versionName 1.9 — keep in sync with app/build.gradle -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 診断レポートのFirestore送信用。それ以外の通信はしない -->
     <uses-permission android:name="android.permission.INTERNET" />
