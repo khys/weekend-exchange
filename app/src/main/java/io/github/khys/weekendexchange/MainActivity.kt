@@ -440,17 +440,18 @@ class MainActivity : ComponentActivity() {
                         "スケジュールに戻る"
                     },
                     selected = false,
-                ) {
-                    if (screen == Screen.SCHEDULE) {
-                        screen = Screen.EDIT
-                        scope.launch { editState.scrollToItem(0) }
-                    } else {
-                        screen = Screen.SCHEDULE
-                        scope.launch {
-                            scheduleState.scrollToItem(anchorIndex)
+                    onClick = {
+                        if (screen == Screen.SCHEDULE) {
+                            screen = Screen.EDIT
+                            scope.launch { editState.scrollToItem(0) }
+                        } else {
+                            screen = Screen.SCHEDULE
+                            scope.launch {
+                                scheduleState.scrollToItem(anchorIndex)
+                            }
                         }
-                    }
-                }
+                    },
+                )
             }
             Box(
                 modifier = Modifier
@@ -838,9 +839,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                FlatChip("変更", selected = false) {
-                        promptThisWeekPattern(g, thisFriday)
-                    }
+                FlatChip(
+                    "変更",
+                    selected = false,
+                    onClick = { promptThisWeekPattern(g, thisFriday) },
+                )
             }
             NoteText(
                 "変更すると、前後の週末のパターンも合わせてずれます。",
